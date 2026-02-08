@@ -1,30 +1,29 @@
 import cv2
 import time
+import numpy as np
+from picamera2 import Picamera2
+from pathlib import Path
 
 def realtime_face_detect(cam_id=0, max_side=640, padding=0.05):
     # 1) 打开摄像头
-    cap = cv2.VideoCapture(cam_id)  # USB 摄像头一般是 0
-    if not cap.isOpened():
-        raise RuntimeError(f"Cannot open camera id={cam_id}")
-
-    # 可选：设置摄像头分辨率（不一定每个摄像头都支持）
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+    picam2 = Picamera2()    # 树莓派摄像头
+    config = picam2.create_preview_configuration(main={"format": "RGB888", "size": (640, 480)})
+    picam2.configure(config)
+    picam2.start()
 
     # 2) 加载 Haar 级联模型（推荐用 cv2.data.haarcascades 的路径）
-    cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-    face_cascade = cv2.CascadeClassifier(cascade_path)
+    # cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+    cascade_path = Path(__file__).parent / "model" / "haarcascade_frontalface_default.xml"
+    face_cascade = cv2.CascadeClassifier(str(cascade_path))
     if face_cascade.empty():
         raise FileNotFoundError(f"Failed to load cascade: {cascade_path}")
 
     # 3) 循环读取帧
     prev_t = time.time()
     while True:
-        ret, frame = cap.read()
-        if not ret:
-            print("Failed to read frame.")
-            break
-
+        frame = picam2.capture_array()
+        frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+        
         h0, w0 = frame.shape[:2]
 
         # 4) 为了速度：等比例缩放到 max_side
@@ -71,7 +70,7 @@ def realtime_face_detect(cam_id=0, max_side=640, padding=0.05):
         if cv2.waitKey(1) & 0xFF == ord('q'):
             break
 
-    cap.release()
+    picam2.stop()
     cv2.destroyAllWindows()
 
 if __name__ == "__main__":
